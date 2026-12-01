@@ -12,7 +12,11 @@
  */
 
 const path = require("node:path");
+const crypto = require("node:crypto");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
+if (!process.env.JWT_SECRET) {
+  process.env.JWT_SECRET = crypto.randomBytes(32).toString("hex");
+}
 const assert = require("node:assert/strict");
 const { createPool, initDb } = require("./db");
 const { createApp } = require("./server");

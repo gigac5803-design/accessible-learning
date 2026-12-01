@@ -5,6 +5,7 @@ const cors = require("cors");
 const bcrypt = require("bcrypt");
 const { getPool, initDb, SALT_ROUNDS } = require("./db");
 const {
+  getJwtSecret,
   signAccessToken,
   authenticateToken,
   authorizeRole
@@ -42,6 +43,12 @@ function createApp(options = {}) {
   const app = express();
   app.use(cors());
   app.use(express.json());
+  app.use((err, req, res, next) => {
+    if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
+      return res.status(400).json({ error: "Invalid JSON payload." });
+    }
+    return next(err);
+  });
 
   // Health & DB check
   app.get("/api/status", async (req, res) => {
@@ -436,6 +443,7 @@ function createApp(options = {}) {
 async function startServer() {
   const PORT = process.env.PORT || 5000;
   try {
+    getJwtSecret();
     const pool = getPool();
     await initDb(pool);
     const app = createApp({ db: pool });

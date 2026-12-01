@@ -1,7 +1,13 @@
 const jwt = require("jsonwebtoken");
 
 function getJwtSecret() {
-  return process.env.JWT_SECRET || "dev-fallback-jwt-secret-change-in-production";
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.trim() === "") {
+    throw new Error(
+      "JWT_SECRET environment variable is not set. Configure it in server/.env."
+    );
+  }
+  return secret;
 }
 
 function signAccessToken(user) {
