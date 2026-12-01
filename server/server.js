@@ -1,0 +1,455 @@
+const path = require("path");
+require("dotenv").config({ path: path.join(__dirname, ".env") });
+const express = require("express");
+const cors = require("cors");
+const bcrypt = require("bcrypt");
+const { getPool, initDb, SALT_ROUNDS } = require("./db");
+const {
+  signAccessToken,
+  authenticateToken,
+  authorizeRole
+} = require("./middleware/auth");
+const {
+  parsePositiveIntId,
+  validateRegisterInput,
+  validateLoginInput,
+  validateCreateResource,
+  validateUpdateResource
+} = require("./validators");
+
+let simplifierPipeline = null;
+
+async function defaultSimplifier(prompt) {
+  if (!simplifierPipeline) {
+    const { pipeline } = await import("@huggingface/transformers");
+    simplifierPipeline = await pipeline(
+      "text2text-generation",
+      "Xenova/flan-t5-small"
+    );
+  }
+  const output = await simplifierPipeline(prompt, {
+    max_new_tokens: 60,
+    do_sample: false
+  });
+  return output?.[0]?.generated_text?.trim() || "";
+}
+
+function createApp(options = {}) {
+  const db = options.db || getPool();
+  const fetchFn = options.fetchFn || global.fetch;
+  const runSimplifier = options.runSimplifier || defaultSimplifier;
+
+  const app = express();
+  app.use(cors());
+  app.use(express.json());
+
+  // Health & DB check
+  app.get("/api/status", async (req, res) => {
+    try {
+      await db.query("SELECT 1");
+      return res.status(200).json({ status: "ok", database: "connected" });
+    } catch (err) {
+      console.error("Database status check failed:", err);
+      return res.status(503).json({
+        status: "degraded",
+        database: "disconnected",
+        error: "Database connection unavailable."
+      });
+    }
+  });
+
+  // =====================================================
+  // AUTHENTICATION ROUTES (Register, Login, Current User)
+  // =====================================================
+  app.post("/api/auth/register", async (req, res) => {
+    const { error, data } = validateRegisterInput(req.body);
+    if (error) {
+      return res.status(400).json({ error });
+    }
+
+    try {
+      const existing = await db.query(
+        "SELECT id, username, email FROM users WHERE LOWER(email) = LOWER($1) OR LOWER(username) = LOWER($2) LIMIT 1",
+        [data.email, data.username]
+      );
+
+      if (existing.rows.length > 0) {
+        const conflictField =
+          existing.rows[0].email.toLowerCase() === data.email
+            ? "Email"
+            : "Username";
+        return res.status(409).json({
+          error: `${conflictField} is already registered.`
+        });
+      }
+
+      const passwordHash = await bcrypt.hash(data.password, SALT_ROUNDS);
+      const result = await db.query(
+        `INSERT INTO users (username, email, password_hash, role)
+         VALUES ($1, $2, $3, 'student')
+         RETURNING id, username, email, role, created_at`,
+        [data.username, data.email, passwordHash]
+      );
+
+      const user = result.rows[0];
+      const token = signAccessToken(user);
+
+      return res.status(201).json({
+        token,
+        user
+      });
+    } catch (err) {
+      if (err.code === "23505") {
+        return res.status(409).json({
+          error: "Email or username is already registered."
+        });
+      }
+      console.error("Register error:", err);
+      return res.status(500).json({ error: "Failed to register user." });
+    }
+  });
+
+  app.post("/api/auth/login", async (req, res) => {
+    const { error, data } = validateLoginInput(req.body);
+    if (error) {
+      return res.status(400).json({ error });
+    }
+
+    try {
+      const result = await db.query(
+        `SELECT id, username, email, password_hash, role, created_at
+         FROM users
+         WHERE LOWER(email) = LOWER($1)
+         LIMIT 1`,
+        [data.email]
+      );
+
+      if (result.rows.length === 0) {
+        return res.status(401).json({ error: "Invalid email or password." });
+      }
+
+      const userRow = result.rows[0];
+      const passwordMatches = await bcrypt.compare(
+        data.password,
+        userRow.password_hash
+      );
+
+      if (!passwordMatches) {
+        return res.status(401).json({ error: "Invalid email or password." });
+      }
+
+      const user = {
+        id: userRow.id,
+        username: userRow.username,
+        email: userRow.email,
+        role: userRow.role,
+        created_at: userRow.created_at
+      };
+
+      const token = signAccessToken(user);
+
+      return res.status(200).json({
+        token,
+        user
+      });
+    } catch (err) {
+      console.error("Login error:", err);
+      return res.status(500).json({ error: "Failed to log in." });
+    }
+  });
+
+  app.get("/api/auth/me", authenticateToken, async (req, res) => {
+    try {
+      const result = await db.query(
+        `SELECT id, username, email, role, created_at
+         FROM users
+         WHERE id = $1
+         LIMIT 1`,
+        [req.user.userId]
+      );
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: "User not found." });
+      }
+
+      return res.status(200).json({ user: result.rows[0] });
+    } catch (err) {
+      console.error("Fetch profile error:", err);
+      return res.status(500).json({ error: "Failed to load user profile." });
+    }
+  });
+
+  // =====================================================
+  // PART 1: REST API CRUD (PostgreSQL `resources` table)
+  // GET routes are public; POST/PATCH/PUT/DELETE require admin role
+  // =====================================================
+  app.get("/api/items", async (req, res) => {
+    try {
+      const result = await db.query(
+        `SELECT r.id, r.title, r.category, r.description, r.created_by, r.created_at,
+                u.username AS author_username
+         FROM resources r
+         LEFT JOIN users u ON r.created_by = u.id
+         ORDER BY r.id ASC`
+      );
+      return res.status(200).json(result.rows);
+    } catch (err) {
+      console.error("GET /api/items error:", err);
+      return res.status(500).json({ error: "Failed to fetch learning resources." });
+    }
+  });
+
+  app.get("/api/items/:id", async (req, res) => {
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: "Invalid resource ID." });
+    }
+
+    try {
+      const result = await db.query(
+        `SELECT r.id, r.title, r.category, r.description, r.created_by, r.created_at,
+                u.username AS author_username
+         FROM resources r
+         LEFT JOIN users u ON r.created_by = u.id
+         WHERE r.id = $1`,
+        [id]
+      );
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: "Item not found" });
+      }
+
+      return res.status(200).json(result.rows[0]);
+    } catch (err) {
+      console.error("GET /api/items/:id error:", err);
+      return res.status(500).json({ error: "Failed to fetch learning resource." });
+    }
+  });
+
+  app.post(
+    "/api/items",
+    authenticateToken,
+    authorizeRole("admin"),
+    async (req, res) => {
+      const { error, data } = validateCreateResource(req.body);
+      if (error) {
+        return res.status(400).json({ error });
+      }
+
+      try {
+        const result = await db.query(
+          `INSERT INTO resources (title, category, description, created_by)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id, title, category, description, created_by, created_at`,
+          [data.title, data.category, data.description, req.user.userId]
+        );
+        return res.status(201).json(result.rows[0]);
+      } catch (err) {
+        console.error("POST /api/items error:", err);
+        return res.status(500).json({ error: "Failed to create learning resource." });
+      }
+    }
+  );
+
+  const handleUpdateResource = async (req, res) => {
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: "Invalid resource ID." });
+    }
+
+    const { error, updates } = validateUpdateResource(req.body);
+    if (error) {
+      return res.status(400).json({ error });
+    }
+
+    try {
+      const setClauses = [];
+      const values = [];
+      let paramIndex = 1;
+
+      if (updates.title !== undefined) {
+        setClauses.push(`title = $${paramIndex++}`);
+        values.push(updates.title);
+      }
+      if (updates.category !== undefined) {
+        setClauses.push(`category = $${paramIndex++}`);
+        values.push(updates.category);
+      }
+      if (updates.description !== undefined) {
+        setClauses.push(`description = $${paramIndex++}`);
+        values.push(updates.description);
+      }
+
+      values.push(id);
+
+      const result = await db.query(
+        `UPDATE resources
+         SET ${setClauses.join(", ")}
+         WHERE id = $${paramIndex}
+         RETURNING id, title, category, description, created_by, created_at`,
+        values
+      );
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: "Item not found" });
+      }
+
+      return res.status(200).json(result.rows[0]);
+    } catch (err) {
+      console.error("UPDATE /api/items/:id error:", err);
+      return res.status(500).json({ error: "Failed to update learning resource." });
+    }
+  };
+
+  app.patch(
+    "/api/items/:id",
+    authenticateToken,
+    authorizeRole("admin"),
+    handleUpdateResource
+  );
+
+  app.put(
+    "/api/items/:id",
+    authenticateToken,
+    authorizeRole("admin"),
+    handleUpdateResource
+  );
+
+  app.delete(
+    "/api/items/:id",
+    authenticateToken,
+    authorizeRole("admin"),
+    async (req, res) => {
+      const id = parsePositiveIntId(req.params.id);
+      if (!id) {
+        return res.status(400).json({ error: "Invalid resource ID." });
+      }
+
+      try {
+        const result = await db.query(
+          "DELETE FROM resources WHERE id = $1 RETURNING id",
+          [id]
+        );
+
+        if (result.rows.length === 0) {
+          return res.status(404).json({ error: "Item not found" });
+        }
+
+        return res.status(204).send();
+      } catch (err) {
+        console.error("DELETE /api/items/:id error:", err);
+        return res.status(500).json({ error: "Failed to delete learning resource." });
+      }
+    }
+  );
+
+  // =====================================================
+  // PART 2: External Public API (Free Dictionary API)
+  // =====================================================
+  app.get("/api/dictionary/:word", async (req, res) => {
+    const word = req.params.word.trim().toLowerCase();
+
+    if (!word || !/^[a-z-]+$/.test(word)) {
+      return res.status(400).json({ error: "Please enter a valid English word." });
+    }
+
+    try {
+      const response = await fetchFn(
+        `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`
+      );
+
+      if (response.status === 404) {
+        return res.status(404).json({ error: `Word "${word}" not found in dictionary.` });
+      }
+
+      if (!response.ok) {
+        return res.status(502).json({ error: "Dictionary service is temporarily unavailable." });
+      }
+
+      const data = await response.json();
+      const entry = data[0];
+      const firstMeaning = entry.meanings?.[0];
+      const firstDef = firstMeaning?.definitions?.[0];
+      const audioEntry = entry.phonetics?.find(
+        (p) => p.audio && p.audio.trim() !== ""
+      );
+      const phoneticEntry = entry.phonetics?.find(
+        (p) => p.text && p.text.trim() !== ""
+      );
+
+      return res.status(200).json({
+        word: entry.word,
+        phonetic: entry.phonetic || audioEntry?.text || phoneticEntry?.text || "",
+        audioUrl: audioEntry?.audio || "",
+        partOfSpeech: firstMeaning?.partOfSpeech || "",
+        definition: firstDef?.definition || "No definition available.",
+        example: firstDef?.example || ""
+      });
+    } catch (err) {
+      console.error("Dictionary API error:", err);
+      return res.status(502).json({ error: "Failed to fetch word definition." });
+    }
+  });
+
+  // =====================================================
+  // PART 3: AI Feature (Transformers.js local backend model)
+  // Protected with JWT (accessible to both 'student' and 'admin')
+  // =====================================================
+  app.post(
+    "/api/ai/simplify",
+    authenticateToken,
+    authorizeRole("student", "admin"),
+    async (req, res) => {
+      const { title, description } = req.body || {};
+
+      if (!description || typeof description !== "string" || description.trim() === "") {
+        return res
+          .status(400)
+          .json({ error: "Description text is required for AI simplification." });
+      }
+
+      try {
+        const prompt = `Rewrite this study note in very simple, short words so it is easy to read: ${
+          title ? title + ". " : ""
+        }${description.trim()}`;
+
+        const simplifiedText = await runSimplifier(prompt);
+
+        if (!simplifiedText) {
+          return res.status(502).json({ error: "AI returned an empty response." });
+        }
+
+        return res.status(200).json({
+          simplifiedText,
+          model: "Xenova/flan-t5-small (Transformers.js)"
+        });
+      } catch (err) {
+        console.error("Transformers.js AI error:", err);
+        return res.status(500).json({ error: "Failed to run AI simplification." });
+      }
+    }
+  );
+
+  return app;
+}
+
+async function startServer() {
+  const PORT = process.env.PORT || 5000;
+  try {
+    const pool = getPool();
+    await initDb(pool);
+    const app = createApp({ db: pool });
+    app.listen(PORT, () => {
+      console.log(`Server running on http://localhost:${PORT}`);
+    });
+  } catch (err) {
+    console.error("Failed to start server:", err.message);
+    process.exit(1);
+  }
+}
+
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = { createApp, startServer };

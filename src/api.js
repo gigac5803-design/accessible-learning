@@ -1,0 +1,50 @@
+const RAW_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+export const API_BASE_URL = RAW_BASE_URL.replace(/\/+$/, '');
+export const API_URL = `${API_BASE_URL}/api`;
+
+const TOKEN_KEY = 'auth_token';
+const USER_KEY = 'auth_user';
+const ROLE_KEY = 'auth_role';
+
+export function getStoredAuth() {
+  try {
+    const token = localStorage.getItem(TOKEN_KEY) || '';
+    const rawUser = localStorage.getItem(USER_KEY);
+    const role = localStorage.getItem(ROLE_KEY) || '';
+    const user = rawUser ? JSON.parse(rawUser) : null;
+
+    if (!token || !user) {
+      return { token: '', user: null };
+    }
+
+    return {
+      token,
+      user: {
+        ...user,
+        role: user.role || role || 'student'
+      }
+    };
+  } catch {
+    return { token: '', user: null };
+  }
+}
+
+export function saveStoredAuth(token, user) {
+  localStorage.setItem(TOKEN_KEY, token);
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
+  localStorage.setItem(ROLE_KEY, user?.role || 'student');
+}
+
+export function clearStoredAuth() {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+  localStorage.removeItem(ROLE_KEY);
+}
+
+export function buildAuthHeaders(token, extraHeaders = {}) {
+  const headers = { ...extraHeaders };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
