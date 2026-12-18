@@ -20,19 +20,125 @@ const {
 
 let simplifierPipeline = null;
 
-async function defaultSimplifier(prompt) {
-  if (!simplifierPipeline) {
-    const { pipeline } = await import("@huggingface/transformers");
-    simplifierPipeline = await pipeline(
-      "text2text-generation",
-      "Xenova/flan-t5-small"
-    );
+const SIMPLE_WORD_MAP = [
+  [/\beducational\b/gi, "learning"],
+  [/\binformation\b/gi, "facts"],
+  [/\bcomfortable\b/gi, "easy"],
+  [/\bstructured\b/gi, "clear"],
+  [/\bcomprehension\b/gi, "understanding"],
+  [/\beffectively\b/gi, "well"],
+  [/\bconvert\b/gi, "turn"],
+  [/\butilize\b/gi, "use"],
+  [/\bdifficult\b/gi, "hard"],
+  [/\bmanageable\b/gi, "easy to handle"],
+  [/\badditional\b/gi, "more"],
+  [/\bapproximately\b/gi, "about"]
+];
+
+function simplifyEasyRead(title, description) {
+  let text = String(description || "").trim();
+  for (const [pattern, replacement] of SIMPLE_WORD_MAP) {
+    text = text.replace(pattern, replacement);
   }
-  const output = await simplifierPipeline(prompt, {
-    max_new_tokens: 60,
-    do_sample: false
-  });
-  return output?.[0]?.generated_text?.trim() || "";
+
+  const parts = text
+    .split(/(?<=[.!?])\s+|,\s+(?=[a-zA-Z]{4,})/)
+    .map((part) => part.trim().replace(/^[a-z]/, (c) => c.toUpperCase()))
+    .filter(Boolean)
+    .map((part) => (/[.!?]$/.test(part) ? part : `${part}.`));
+
+  const prefix = title ? `${title.trim()}: ` : "";
+  return `${prefix}${parts.join(" ")}`.trim();
+}
+
+async function callHuggingFaceInference(prompt) {
+  const token = process.env.HF_TOKEN;
+  if (!token || token.trim() === "") {
+    return null;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const res = await fetch(
+      "https://router.huggingface.co/hf-inference/models/google/flan-t5-base",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token.trim()}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ inputs: prompt }),
+        signal: controller.signal
+      }
+    );
+
+    if (!res.ok) {
+      return null;
+    }
+
+    const data = await res.json();
+    const generated = Array.isArray(data)
+      ? data[0]?.generated_text
+      : data?.generated_text;
+    return typeof generated === "string" && generated.trim()
+      ? generated.trim()
+      : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function defaultSimplifier(prompt, meta = {}) {
+  // 1. Prefer Hugging Face Hosted Inference if HF_TOKEN is configured
+  const hfText = await callHuggingFaceInference(prompt);
+  if (hfText) {
+    return {
+      simplifiedText: hfText,
+      model: "google/flan-t5-base (Hugging Face Inference)"
+    };
+  }
+
+  // 2. On Render free tier (512 MB RAM), avoid loading heavy local ONNX weights that cause OOM 502
+  if (process.env.RENDER === "true") {
+    return {
+      simplifiedText: simplifyEasyRead(meta.title, meta.description),
+      model: "Easy-Read Simplifier (Render 512MB safe mode)"
+    };
+  }
+
+  // 3. Locally, run Transformers.js quantized model with graceful fallback
+  try {
+    if (!simplifierPipeline) {
+      const { pipeline } = await import("@huggingface/transformers");
+      simplifierPipeline = await pipeline(
+        "text2text-generation",
+        "Xenova/flan-t5-small",
+        { dtype: "q8" }
+      );
+    }
+    const output = await simplifierPipeline(prompt, {
+      max_new_tokens: 60,
+      do_sample: false
+    });
+    const text = output?.[0]?.generated_text?.trim() || "";
+    if (text) {
+      return {
+        simplifiedText: text,
+        model: "Xenova/flan-t5-small (Transformers.js)"
+      };
+    }
+  } catch (err) {
+    console.warn("Local Transformers.js fallback triggered:", err.message);
+  }
+
+  return {
+    simplifiedText: simplifyEasyRead(meta.title, meta.description),
+    model: "Easy-Read Simplifier (Fallback)"
+  };
 }
 
 function createApp(options = {}) {
@@ -420,7 +526,15 @@ function createApp(options = {}) {
           title ? title + ". " : ""
         }${description.trim()}`;
 
-        const simplifiedText = await runSimplifier(prompt);
+        const result = await runSimplifier(prompt, { title, description });
+        const simplifiedText =
+          typeof result === "string"
+            ? result.trim()
+            : result?.simplifiedText?.trim() || "";
+        const model =
+          typeof result === "object" && result?.model
+            ? result.model
+            : "Xenova/flan-t5-small (Transformers.js)";
 
         if (!simplifiedText) {
           return res.status(502).json({ error: "AI returned an empty response." });
@@ -428,7 +542,7 @@ function createApp(options = {}) {
 
         return res.status(200).json({
           simplifiedText,
-          model: "Xenova/flan-t5-small (Transformers.js)"
+          model
         });
       } catch (err) {
         console.error("Transformers.js AI error:", err);
