@@ -280,16 +280,17 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
     <main className={isLargeText ? 'large-text-mode' : ''}>
       <section className="page-hero">
         <div className="hero-content">
-          <button
-            type="button"
-            onClick={() => setIsLargeText(!isLargeText)}
-            className="button"
-            style={{ marginBottom: '16px' }}
-          >
-            {isLargeText ? 'Normal Font Size' : 'Increase Font Size'}
-          </button>
+          <div className="hero-top-row">
+            <p className="section-label">LEARNING FOR EVERYONE</p>
+            <button
+              type="button"
+              onClick={() => setIsLargeText(!isLargeText)}
+              className="button button--secondary"
+            >
+              {isLargeText ? 'Normal Font Size' : 'Increase Font Size'}
+            </button>
+          </div>
 
-          <p className="section-label">LEARNING FOR EVERYONE</p>
           <h1>Accessible Learning</h1>
           <p>
             Learning becomes more manageable when information is clearly
@@ -299,76 +300,68 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
         </div>
       </section>
 
-      {/* Authentication & Role Status Panel */}
-      <AuthPanel user={user} onAuthSuccess={onAuthSuccess} onLogout={onLogout} />
+      {/* Interactive Workspace Row: Account Access + Word Helper side by side */}
+      <div className="workspace-top-grid">
+        <AuthPanel user={user} onAuthSuccess={onAuthSuccess} onLogout={onLogout} />
 
-      <section id="about-section" className="content-section section-card">
-        <h2>What Is Accessible Learning?</h2>
-        <p>
-          Accessible learning means presenting educational information in ways that different students can use. It considers how people read, understand, interact with, and respond to learning materials.
-        </p>
-        <p>
-          Some students benefit from shorter explanations, while others may find diagrams, audio or practical examples helpful. Offering different formats can make learning more flexible.
-        </p>
-      </section>
+        {/* PART 2: External Public API (Dictionary & Pronunciation) */}
+        <section id="dictionary-section" className="content-section section-card">
+          <h2>Word Helper (Dictionary API)</h2>
+          <p className="section-subtitle">
+            Look up difficult English words to see a clear definition and listen to pronunciation.
+          </p>
 
-      {/* PART 2: External Public API (Dictionary & Pronunciation) */}
-      <section id="dictionary-section" className="content-section section-card">
-        <h2>Word Helper (Dictionary API)</h2>
-        <p className="section-subtitle">
-          Look up difficult English words to see a clear definition and listen to pronunciation.
-        </p>
+          <form onSubmit={handleDictionarySearch} className="inline-search-form">
+            <input
+              type="text"
+              placeholder="Enter an English word (e.g. reading)"
+              value={searchWord}
+              onChange={(e) => setSearchWord(e.target.value)}
+            />
+            <button type="submit" className="button" disabled={dictLoading}>
+              {dictLoading ? 'Searching...' : 'Look Up'}
+            </button>
+          </form>
 
-        <form onSubmit={handleDictionarySearch} className="inline-search-form">
-          <input
-            type="text"
-            placeholder="Enter an English word (e.g. reading)"
-            value={searchWord}
-            onChange={(e) => setSearchWord(e.target.value)}
-          />
-          <button type="submit" className="button" disabled={dictLoading}>
-            {dictLoading ? 'Searching...' : 'Look Up'}
-          </button>
-        </form>
+          {dictLoading && <p className="muted-note">Loading word definition from Dictionary API...</p>}
 
-        {dictLoading && <p>Loading word definition from Dictionary API...</p>}
+          {dictError && (
+            <div className="alert-error" role="alert">
+              {dictError}
+            </div>
+          )}
 
-        {dictError && (
-          <div className="alert-error" role="alert">
-            {dictError}
-          </div>
-        )}
-
-        {dictResult && (
-          <div className="dict-result-card">
-            <h3>
-              {dictResult.word}{' '}
-              {dictResult.phonetic && <span className="phonetic-text">({dictResult.phonetic})</span>}
-            </h3>
-            {dictResult.partOfSpeech && (
-              <p><strong>Part of speech:</strong> {dictResult.partOfSpeech}</p>
-            )}
-            <p><strong>Definition:</strong> {dictResult.definition}</p>
-            {dictResult.example && (
-              <p><strong>Example:</strong> &ldquo;{dictResult.example}&rdquo;</p>
-            )}
-            {dictResult.audioUrl ? (
-              <audio controls src={dictResult.audioUrl} className="dict-audio">
-                Your browser does not support audio playback.
-              </audio>
-            ) : (
-              <button
-                type="button"
-                className="button button--secondary"
-                onClick={() => handleSpeakWord(dictResult.word)}
-                style={{ marginTop: '8px' }}
-              >
-                Listen to Pronunciation
-              </button>
-            )}
-          </div>
-        )}
-      </section>
+          {dictResult && (
+            <div className="dict-result-card">
+              <h3>
+                {dictResult.word}{' '}
+                {dictResult.phonetic && <span className="phonetic-text">({dictResult.phonetic})</span>}
+              </h3>
+              {dictResult.partOfSpeech && (
+                <p><strong>Part of speech:</strong> {dictResult.partOfSpeech}</p>
+              )}
+              <p><strong>Definition:</strong> {dictResult.definition}</p>
+              {dictResult.example && (
+                <p><strong>Example:</strong> &ldquo;{dictResult.example}&rdquo;</p>
+              )}
+              {dictResult.audioUrl ? (
+                <audio controls src={dictResult.audioUrl} className="dict-audio">
+                  Your browser does not support audio playback.
+                </audio>
+              ) : (
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  onClick={() => handleSpeakWord(dictResult.word)}
+                  style={{ marginTop: '8px' }}
+                >
+                  Listen to Pronunciation
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
 
       {/* PART 1 & PART 3: Learning Resources (PostgreSQL CRUD + JWT-protected AI Simplify) */}
       <section id="resources-section" className="content-section section-card">
@@ -552,6 +545,22 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
               </button>
             </div>
           </form>
+        </div>
+      </section>
+
+      <section id="about-section" className="content-section section-card">
+        <h2>What Is Accessible Learning?</h2>
+        <div className="about-columns">
+          <p>
+            Accessible learning means presenting educational information in ways that different
+            students can use. It considers how people read, understand, interact with, and respond
+            to learning materials.
+          </p>
+          <p>
+            Some students benefit from shorter explanations, while others may find audio
+            pronunciation, larger fonts, or practical examples helpful. Offering different formats
+            makes learning more comfortable and flexible.
+          </p>
         </div>
       </section>
     </main>
