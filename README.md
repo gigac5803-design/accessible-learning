@@ -9,6 +9,9 @@ Full-stack **React + Node.js/Express + PostgreSQL (Neon)** web application desig
 - **Live Frontend URL (Vercel):** https://accessible-learning-one.vercel.app
 - **Live Backend API URL (Render):** https://accessible-learning.onrender.com
 - **GitHub Repository:** https://github.com/gigac5803-design/accessible-learning
+- **Defense Prep & Cheat Sheet:** [`DEFENSE_NOTES.md`](./DEFENSE_NOTES.md)
+
+> **Render Free Tier Note:** If the backend has been idle for 15+ minutes, the first request may take ~30–50 seconds while Render wakes up. The frontend handles this with a loading message, request timeout (`fetchWithTimeout`), and a **Retry Connection** button.
 
 ---
 

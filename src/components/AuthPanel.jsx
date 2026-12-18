@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { API_URL } from '../api';
+import { API_URL, fetchWithTimeout } from '../api';
 
 function AuthPanel({ user, onAuthSuccess, onLogout }) {
   const [mode, setMode] = useState('login'); // 'login' | 'register'
@@ -57,11 +57,11 @@ function AuthPanel({ user, onAuthSuccess, onLogout }) {
           ? { username: trimmedUsername, email: trimmedEmail, password }
           : { email: trimmedEmail, password };
 
-      const response = await fetch(`${API_URL}${endpoint}`, {
+      const response = await fetchWithTimeout(`${API_URL}${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
-      });
+      }, 45000);
 
       const data = await response.json().catch(() => ({}));
 

@@ -437,6 +437,20 @@ function createApp(options = {}) {
     }
   );
 
+  // Clean JSON 404 for unknown /api routes
+  app.use("/api", (req, res) => {
+    return res.status(404).json({ error: `API route not found: ${req.method} ${req.originalUrl}` });
+  });
+
+  // Fallback JSON error handler
+  app.use((err, req, res, next) => {
+    if (res.headersSent) {
+      return next(err);
+    }
+    console.error("Unhandled server error:", err);
+    return res.status(500).json({ error: "Internal server error." });
+  });
+
   return app;
 }
 

@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { API_URL, API_BASE_URL, buildAuthHeaders } from '../api';
+import { useState, useEffect, useCallback } from 'react';
+import { API_URL, buildAuthHeaders, fetchWithTimeout } from '../api';
 import AuthPanel from './AuthPanel';
 
 function MainContent({ token, user, onAuthSuccess, onLogout }) {
@@ -40,38 +40,36 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
   const [aiLoadingId, setAiLoadingId] = useState(null);
   const [aiErrors, setAiErrors] = useState({});
 
-  useEffect(() => {
-    async function fetchBackendData() {
-      try {
-        setLoading(true);
-        setError(null);
+  const fetchBackendData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
 
-        const [statusRes, itemsRes] = await Promise.all([
-          fetch(`${API_URL}/status`),
-          fetch(`${API_URL}/items`)
-        ]);
+      const [statusRes, itemsRes] = await Promise.all([
+        fetchWithTimeout(`${API_URL}/status`, {}, 60000),
+        fetchWithTimeout(`${API_URL}/items`, {}, 60000)
+      ]);
 
-        if (!statusRes.ok || !itemsRes.ok) {
-          throw new Error('Failed to load data from server');
-        }
-
-        const statusData = await statusRes.json();
-        const itemsData = await itemsRes.json();
-
-        setServerStatus(statusData.status);
-        setDbStatus(statusData.database || '');
-        setItems(itemsData);
-      } catch {
-        setError(
-          `Error: Cannot connect to Backend at ${API_BASE_URL}. Make sure server.js and PostgreSQL are running.`
-        );
-      } finally {
-        setLoading(false);
+      if (!statusRes.ok || !itemsRes.ok) {
+        throw new Error('Failed to load data from server.');
       }
-    }
 
-    fetchBackendData();
+      const statusData = await statusRes.json();
+      const itemsData = await itemsRes.json();
+
+      setServerStatus(statusData.status);
+      setDbStatus(statusData.database || '');
+      setItems(itemsData);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchBackendData();
+  }, [fetchBackendData]);
 
   const formatApiError = (status, data, fallback) => {
     const detail = data?.error || fallback;
@@ -91,12 +89,25 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
     setFormSuccess(null);
     setActionError(null);
 
+    if (!title.trim()) {
+      setFormError('Title is required. Please enter a title before submitting.');
+      return;
+    }
+
     try {
-      const response = await fetch(`${API_URL}/items`, {
-        method: 'POST',
-        headers: buildAuthHeaders(token, { 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ title, category, description })
-      });
+      const response = await fetchWithTimeout(
+        `${API_URL}/items`,
+        {
+          method: 'POST',
+          headers: buildAuthHeaders(token, { 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            title: title.trim(),
+            category: category.trim(),
+            description: description.trim()
+          })
+        },
+        25000
+      );
 
       const data = await response.json().catch(() => ({}));
 
@@ -128,16 +139,25 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
     setEditError(null);
     setActionError(null);
 
+    if (!editTitle.trim()) {
+      setEditError('Title cannot be empty.');
+      return;
+    }
+
     try {
-      const response = await fetch(`${API_URL}/items/${id}`, {
-        method: 'PATCH',
-        headers: buildAuthHeaders(token, { 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          title: editTitle,
-          category: editCategory,
-          description: editDescription
-        })
-      });
+      const response = await fetchWithTimeout(
+        `${API_URL}/items/${id}`,
+        {
+          method: 'PATCH',
+          headers: buildAuthHeaders(token, { 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            title: editTitle.trim(),
+            category: editCategory.trim(),
+            description: editDescription.trim()
+          })
+        },
+        25000
+      );
 
       const data = await response.json().catch(() => ({}));
 
@@ -157,10 +177,14 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
     setActionError(null);
 
     try {
-      const response = await fetch(`${API_URL}/items/${id}`, {
-        method: 'DELETE',
-        headers: buildAuthHeaders(token)
-      });
+      const response = await fetchWithTimeout(
+        `${API_URL}/items/${id}`,
+        {
+          method: 'DELETE',
+          headers: buildAuthHeaders(token)
+        },
+        25000
+      );
 
       if (!response.ok && response.status !== 204) {
         const data = await response.json().catch(() => ({}));
@@ -181,13 +205,21 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
       setDictError('Please enter an English word.');
       return;
     }
+    if (!/^[a-zA-Z-]+$/.test(cleanWord)) {
+      setDictError('Please use English letters only (e.g. "apple" or "dyslexia").');
+      return;
+    }
 
     try {
       setDictLoading(true);
       setDictError(null);
       setDictResult(null);
 
-      const response = await fetch(`${API_URL}/dictionary/${encodeURIComponent(cleanWord)}`);
+      const response = await fetchWithTimeout(
+        `${API_URL}/dictionary/${encodeURIComponent(cleanWord)}`,
+        {},
+        20000
+      );
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
@@ -208,14 +240,18 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
       setAiLoadingId(item.id);
       setAiErrors((prev) => ({ ...prev, [item.id]: null }));
 
-      const response = await fetch(`${API_URL}/ai/simplify`, {
-        method: 'POST',
-        headers: buildAuthHeaders(token, { 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          title: item.title,
-          description: item.description
-        })
-      });
+      const response = await fetchWithTimeout(
+        `${API_URL}/ai/simplify`,
+        {
+          method: 'POST',
+          headers: buildAuthHeaders(token, { 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            title: item.title,
+            description: item.description
+          })
+        },
+        60000
+      );
 
       const data = await response.json().catch(() => ({}));
 
@@ -267,7 +303,7 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
       </section>
 
       {/* PART 2: External Public API (Dictionary & Pronunciation) */}
-      <section className="content-section">
+      <section id="dictionary-section" className="content-section">
         <h2>Word Helper (Dictionary API)</h2>
         <p>Look up difficult English words to see a clear definition and listen to pronunciation.</p>
 
@@ -310,7 +346,7 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
       </section>
 
       {/* PART 1 & PART 3: Learning Resources (PostgreSQL CRUD + JWT-protected AI Simplify) */}
-      <section className="content-section">
+      <section id="resources-section" className="content-section">
         <h2>
           Learning Resources{' '}
           {serverStatus && (
@@ -339,10 +375,23 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
           </div>
         )}
 
-        {loading && <p>Loading resources from PostgreSQL...</p>}
+        {loading && (
+          <div className="alert-info" role="status">
+            Loading resources from server... If the backend on Render is waking up from sleep, the first request can take 30–50 seconds.
+          </div>
+        )}
+
         {error && (
           <div className="alert-error" role="alert">
-            {error}
+            <p style={{ margin: '0 0 8px 0' }}>{error}</p>
+            <button
+              type="button"
+              className="button button--secondary"
+              style={{ marginTop: 0 }}
+              onClick={fetchBackendData}
+            >
+              Retry Connection
+            </button>
           </div>
         )}
 

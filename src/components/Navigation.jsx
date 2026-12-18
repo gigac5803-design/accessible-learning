@@ -1,13 +1,10 @@
 function Navigation() {
   return (
-    <nav>
-      <a href="index.html">Home</a>
-      <a href="understanding-dyslexia.html">Dyslexia</a>
-      <a href="accessible-learning.html" aria-current="page">Learning</a>
-      <a href="digital-support.html">Digital Support</a>
-      <a href="learning-resources.html">Resources</a>
-      <a href="ai-assistant.html">AI Assistant</a>
-      <a href="contact.html">Contact</a>
+    <nav aria-label="Main navigation">
+      <a href="#top">Home</a>
+      <a href="#auth-section">Account</a>
+      <a href="#dictionary-section">Dictionary</a>
+      <a href="#resources-section">Resources</a>
     </nav>
   );
 }

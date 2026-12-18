@@ -48,3 +48,25 @@ export function buildAuthHeaders(token, extraHeaders = {}) {
   }
   return headers;
 }
+
+export async function fetchWithTimeout(url, options = {}, timeoutMs = 45000) {
+  const controller = new AbortController();
+  const timerId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error(
+        'Server took too long to respond (Render free tier may be waking up). Please try again.',
+        { cause: err }
+      );
+    }
+    throw new Error(
+      `Cannot reach backend at ${API_BASE_URL}. Make sure the server is running and try again.`,
+      { cause: err }
+    );
+  } finally {
+    clearTimeout(timerId);
+  }
+}
