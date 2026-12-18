@@ -9,6 +9,8 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
 
   // Part 1: Learning resources CRUD (PostgreSQL)
   const [items, setItems] = useState([]);
+  const [resourceSearch, setResourceSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('All');
   const [serverStatus, setServerStatus] = useState('');
   const [dbStatus, setDbStatus] = useState('');
   const [loading, setLoading] = useState(true);
@@ -414,8 +416,56 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
         )}
 
         {!loading && !error && (
-          <div className="resources-grid">
-            {items.map((item) => (
+          <>
+            <div className="resources-toolbar">
+              <input
+                type="text"
+                placeholder="Search resources by title or description..."
+                value={resourceSearch}
+                onChange={(e) => setResourceSearch(e.target.value)}
+                aria-label="Search learning resources"
+              />
+              <select
+                value={selectedCategory}
+                onChange={(e) => setSelectedCategory(e.target.value)}
+                aria-label="Filter resources by category"
+              >
+                <option value="All">All Categories</option>
+                {[...new Set(items.map((item) => item.category))].map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {items.filter((item) => {
+              const matchesCategory =
+                selectedCategory === 'All' || item.category === selectedCategory;
+              const q = resourceSearch.trim().toLowerCase();
+              const matchesSearch =
+                !q ||
+                item.title.toLowerCase().includes(q) ||
+                item.description.toLowerCase().includes(q) ||
+                item.category.toLowerCase().includes(q);
+              return matchesCategory && matchesSearch;
+            }).length === 0 ? (
+              <p className="muted-note">No learning resources match your search.</p>
+            ) : (
+              <div className="resources-grid">
+                {items
+                  .filter((item) => {
+                    const matchesCategory =
+                      selectedCategory === 'All' || item.category === selectedCategory;
+                    const q = resourceSearch.trim().toLowerCase();
+                    const matchesSearch =
+                      !q ||
+                      item.title.toLowerCase().includes(q) ||
+                      item.description.toLowerCase().includes(q) ||
+                      item.category.toLowerCase().includes(q);
+                    return matchesCategory && matchesSearch;
+                  })
+                  .map((item) => (
               <article key={item.id} className="resource-item-card">
                 {editingId === item.id ? (
                   <div className="edit-resource-form">
@@ -502,7 +552,9 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
                 )}
               </article>
             ))}
-          </div>
+              </div>
+            )}
+          </>
         )}
 
         <div className="add-resource-box">

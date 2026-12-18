@@ -1,4 +1,5 @@
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const STRONG_PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 
 function parsePositiveIntId(rawId) {
   if (typeof rawId === "number" && Number.isInteger(rawId) && rawId > 0) {
@@ -30,8 +31,11 @@ function validateRegisterInput(body) {
     return { error: "A valid email address is required." };
   }
 
-  if (password.length < 6) {
-    return { error: "Password must be at least 6 characters long." };
+  if (!STRONG_PASSWORD_REGEX.test(password)) {
+    return {
+      error:
+        "Password must be at least 8 characters and include uppercase, lowercase, and a number."
+    };
   }
 
   return {

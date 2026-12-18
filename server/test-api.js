@@ -355,8 +355,8 @@ async function runTests() {
       return `HTTP ${res.status}, error="${body.error}"`;
     });
 
-    // 4. Registration validation error (short password)
-    await runCase("T04", "Registration validation error: password < 6 chars (400)", async () => {
+    // 4. Registration validation error (weak password)
+    await runCase("T04", "Registration validation error: weak password (400)", async () => {
       const res = await fetch(`${baseUrl}/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -368,7 +368,7 @@ async function runTests() {
       });
       const body = await res.json();
       assert.equal(res.status, 400);
-      assert.match(body.error, /at least 6 characters/i);
+      assert.match(body.error, /at least 8 characters/i);
       return `HTTP ${res.status}, error="${body.error}"`;
     });
 

@@ -149,6 +149,10 @@ function createApp(options = {}) {
   const app = express();
   app.use(cors());
   app.use(express.json());
+  app.use((req, res, next) => {
+    console.log(`[${new Date().toISOString()}] ${req.method} ${req.path}`);
+    next();
+  });
   app.use((err, req, res, next) => {
     if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
       return res.status(400).json({ error: "Invalid JSON payload." });
@@ -297,13 +301,37 @@ function createApp(options = {}) {
   // GET routes are public; POST/PATCH/PUT/DELETE require admin role
   // =====================================================
   app.get("/api/items", async (req, res) => {
+    const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+    const category = typeof req.query.category === "string" ? req.query.category.trim() : "";
+
     try {
+      const conditions = [];
+      const values = [];
+
+      if (search) {
+        values.push(`%${search}%`);
+        const idx = values.length;
+        conditions.push(
+          `(r.title ILIKE $${idx} OR r.description ILIKE $${idx} OR r.category ILIKE $${idx})`
+        );
+      }
+
+      if (category && category.toLowerCase() !== "all") {
+        values.push(category);
+        conditions.push(`LOWER(r.category) = LOWER($${values.length})`);
+      }
+
+      const whereClause =
+        conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
       const result = await db.query(
         `SELECT r.id, r.title, r.category, r.description, r.created_by, r.created_at,
                 u.username AS author_username
          FROM resources r
          LEFT JOIN users u ON r.created_by = u.id
-         ORDER BY r.id ASC`
+         ${whereClause}
+         ORDER BY r.id ASC`,
+        values
       );
       return res.status(200).json(result.rows);
     } catch (err) {

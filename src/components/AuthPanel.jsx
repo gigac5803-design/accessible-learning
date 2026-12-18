@@ -45,8 +45,16 @@ function AuthPanel({ user, onAuthSuccess, onLogout }) {
       return;
     }
 
-    if (password.length < 6) {
-      setAuthError('Password must be at least 6 characters long.');
+    if (mode === 'register') {
+      const strongPassword = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+      if (!strongPassword.test(password)) {
+        setAuthError(
+          'Password must be at least 8 characters and include uppercase, lowercase, and a number.'
+        );
+        return;
+      }
+    } else if (!password) {
+      setAuthError('Password is required.');
       return;
     }
 
@@ -194,7 +202,11 @@ function AuthPanel({ user, onAuthSuccess, onLogout }) {
           </div>
 
           <div className="form-group">
-            <label htmlFor="auth-password">Password (min 6 characters)</label>
+            <label htmlFor="auth-password">
+              {mode === 'register'
+                ? 'Password (8+ chars, A-Z, a-z, 0-9)'
+                : 'Password'}
+            </label>
             <div className="password-input-wrap">
               <input
                 id="auth-password"

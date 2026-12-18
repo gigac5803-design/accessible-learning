@@ -517,6 +517,14 @@ textarea:focus {
 }
 
 /* Resources Grid */
+.resources-toolbar {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 12px;
+  margin-top: 14px;
+  margin-bottom: 16px;
+}
+
 .resources-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -715,6 +723,7 @@ footer a {
 @media (max-width: 760px) {
   .workspace-top-grid,
   .resources-grid,
+  .resources-toolbar,
   .about-columns,
   .form-row-two {
     grid-template-columns: 1fr;
