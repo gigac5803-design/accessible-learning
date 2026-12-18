@@ -457,8 +457,15 @@ function createApp(options = {}) {
   );
 
   // =====================================================
-  // PART 2: External Public API (Free Dictionary API)
+  // PART 2: External Public API (Free Dictionary API + Datamuse fallback)
   // =====================================================
+  const POS_MAP = {
+    n: "noun",
+    v: "verb",
+    adj: "adjective",
+    adv: "adverb"
+  };
+
   app.get("/api/dictionary/:word", async (req, res) => {
     const word = req.params.word.trim().toLowerCase();
 
@@ -468,35 +475,69 @@ function createApp(options = {}) {
 
     try {
       const response = await fetchFn(
-        `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`
+        `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`,
+        {
+          headers: {
+            Accept: "application/json",
+            "User-Agent": "AccessibleLearningApp/1.0"
+          }
+        }
       );
 
       if (response.status === 404) {
         return res.status(404).json({ error: `Word "${word}" not found in dictionary.` });
       }
 
-      if (!response.ok) {
+      if (response.ok) {
+        const data = await response.json();
+        const entry = data[0];
+        const firstMeaning = entry.meanings?.[0];
+        const firstDef = firstMeaning?.definitions?.[0];
+        const audioEntry = entry.phonetics?.find(
+          (p) => p.audio && p.audio.trim() !== ""
+        );
+        const phoneticEntry = entry.phonetics?.find(
+          (p) => p.text && p.text.trim() !== ""
+        );
+
+        return res.status(200).json({
+          word: entry.word,
+          phonetic: entry.phonetic || audioEntry?.text || phoneticEntry?.text || "",
+          audioUrl: audioEntry?.audio || "",
+          partOfSpeech: firstMeaning?.partOfSpeech || "",
+          definition: firstDef?.definition || "No definition available.",
+          example: firstDef?.example || ""
+        });
+      }
+
+      // Fallback to Datamuse public dictionary API if primary API rate-limits cloud IPs
+      const fallbackRes = await fetchFn(
+        `https://api.datamuse.com/words?sp=${encodeURIComponent(word)}&md=d&max=1`
+      );
+
+      if (!fallbackRes.ok) {
         return res.status(502).json({ error: "Dictionary service is temporarily unavailable." });
       }
 
-      const data = await response.json();
-      const entry = data[0];
-      const firstMeaning = entry.meanings?.[0];
-      const firstDef = firstMeaning?.definitions?.[0];
-      const audioEntry = entry.phonetics?.find(
-        (p) => p.audio && p.audio.trim() !== ""
-      );
-      const phoneticEntry = entry.phonetics?.find(
-        (p) => p.text && p.text.trim() !== ""
-      );
+      const fallbackData = await fallbackRes.json();
+      const match = Array.isArray(fallbackData)
+        ? fallbackData.find((item) => item.word?.toLowerCase() === word && Array.isArray(item.defs) && item.defs.length > 0)
+        : null;
+
+      if (!match) {
+        return res.status(404).json({ error: `Word "${word}" not found in dictionary.` });
+      }
+
+      const [rawPos, ...rest] = match.defs[0].split("\t");
+      const definitionText = rest.join("\t").trim() || match.defs[0].trim();
 
       return res.status(200).json({
-        word: entry.word,
-        phonetic: entry.phonetic || audioEntry?.text || phoneticEntry?.text || "",
-        audioUrl: audioEntry?.audio || "",
-        partOfSpeech: firstMeaning?.partOfSpeech || "",
-        definition: firstDef?.definition || "No definition available.",
-        example: firstDef?.example || ""
+        word: match.word,
+        phonetic: "",
+        audioUrl: "",
+        partOfSpeech: POS_MAP[rawPos] || rawPos || "",
+        definition: definitionText,
+        example: ""
       });
     } catch (err) {
       console.error("Dictionary API error:", err);

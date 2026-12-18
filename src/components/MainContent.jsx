@@ -197,7 +197,7 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
     }
   };
 
-  // Part 2: External Free Dictionary API via Backend
+  // Part 2: External Public Dictionary API via Backend
   const handleDictionarySearch = async (e) => {
     e.preventDefault();
     const cleanWord = searchWord.trim();
@@ -231,6 +231,15 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
       setDictError(err.message);
     } finally {
       setDictLoading(false);
+    }
+  };
+
+  const handleSpeakWord = (wordText) => {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(wordText);
+      utterance.lang = 'en-US';
+      window.speechSynthesis.speak(utterance);
     }
   };
 
@@ -269,94 +278,60 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
 
   return (
     <main className={isLargeText ? 'large-text-mode' : ''}>
-      {/* Hero Section */}
       <section className="page-hero">
         <div className="hero-content">
-          <div className="hero-top-row">
-            <span className="section-label">LEARNING FOR EVERYONE</span>
-            <button
-              type="button"
-              onClick={() => setIsLargeText(!isLargeText)}
-              className={`font-toggle-btn ${isLargeText ? 'font-toggle-btn--active' : ''}`}
-              aria-pressed={isLargeText}
-            >
-              <span className="font-toggle-icon" aria-hidden="true">Aa</span>
-              {isLargeText ? 'Normal Font Size' : 'Increase Font Size'}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsLargeText(!isLargeText)}
+            className="button"
+            style={{ marginBottom: '16px' }}
+          >
+            {isLargeText ? 'Normal Font Size' : 'Increase Font Size'}
+          </button>
 
+          <p className="section-label">LEARNING FOR EVERYONE</p>
           <h1>Accessible Learning</h1>
-          <p className="hero-subtitle">
-            Learning becomes more manageable when information is clearly organized and presented
-            in different formats. Explore audio pronunciation, easy-read AI summaries, and
-            dyslexia-friendly study guides.
+          <p>
+            Learning becomes more manageable when information is clearly
+            organized and presented in different ways. Small changes can help
+            students understand and use educational materials more effectively.
           </p>
-
-          <div className="hero-highlights">
-            <div className="hero-stat">
-              <strong>Audio Dictionary</strong>
-              <span>Definitions &amp; spoken pronunciation</span>
-            </div>
-            <div className="hero-stat">
-              <strong>AI Easy-Read</strong>
-              <span>Short, clear study summaries</span>
-            </div>
-            <div className="hero-stat">
-              <strong>Role-Based Cloud DB</strong>
-              <span>Neon PostgreSQL + JWT Auth</span>
-            </div>
-          </div>
         </div>
       </section>
 
       {/* Authentication & Role Status Panel */}
       <AuthPanel user={user} onAuthSuccess={onAuthSuccess} onLogout={onLogout} />
 
-      {/* Overview Section */}
-      <section className="content-section section-card">
+      <section id="about-section" className="content-section section-card">
         <h2>What Is Accessible Learning?</h2>
-        <div className="about-grid">
-          <p>
-            Accessible learning means presenting educational information in ways that different
-            students can comfortably read, understand, and use.
-          </p>
-          <p>
-            Some learners benefit from larger text and shorter explanations, while others rely on
-            audio pronunciation or structured cards. Offering multiple formats makes studying
-            calmer and more flexible.
-          </p>
-        </div>
+        <p>
+          Accessible learning means presenting educational information in ways that different students can use. It considers how people read, understand, interact with, and respond to learning materials.
+        </p>
+        <p>
+          Some students benefit from shorter explanations, while others may find diagrams, audio or practical examples helpful. Offering different formats can make learning more flexible.
+        </p>
       </section>
 
       {/* PART 2: External Public API (Dictionary & Pronunciation) */}
       <section id="dictionary-section" className="content-section section-card">
-        <div className="section-heading">
-          <div>
-            <h2>Word Helper (Dictionary API)</h2>
-            <p className="section-subtitle">
-              Look up difficult English words to read a clear definition and listen to pronunciation.
-            </p>
-          </div>
-        </div>
+        <h2>Word Helper (Dictionary API)</h2>
+        <p className="section-subtitle">
+          Look up difficult English words to see a clear definition and listen to pronunciation.
+        </p>
 
         <form onSubmit={handleDictionarySearch} className="inline-search-form">
           <input
             type="text"
-            placeholder="Enter an English word (e.g. dyslexia, apple, reading)"
+            placeholder="Enter an English word (e.g. reading)"
             value={searchWord}
             onChange={(e) => setSearchWord(e.target.value)}
-            aria-label="English word to look up"
           />
           <button type="submit" className="button" disabled={dictLoading}>
             {dictLoading ? 'Searching...' : 'Look Up'}
           </button>
         </form>
 
-        {dictLoading && (
-          <div className="alert-info" role="status">
-            Loading word definition from Dictionary API...
-          </div>
-        )}
+        {dictLoading && <p>Loading word definition from Dictionary API...</p>}
 
         {dictError && (
           <div className="alert-error" role="alert">
@@ -366,27 +341,30 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
 
         {dictResult && (
           <div className="dict-result-card">
-            <div className="dict-result-header">
-              <h3>{dictResult.word}</h3>
-              {dictResult.phonetic && (
-                <span className="phonetic-pill">{dictResult.phonetic}</span>
-              )}
-              {dictResult.partOfSpeech && (
-                <span className="pos-pill">{dictResult.partOfSpeech}</span>
-              )}
-            </div>
-            <p className="dict-definition">
-              <strong>Definition:</strong> {dictResult.definition}
-            </p>
-            {dictResult.example && (
-              <blockquote className="dict-example">
-                &ldquo;{dictResult.example}&rdquo;
-              </blockquote>
+            <h3>
+              {dictResult.word}{' '}
+              {dictResult.phonetic && <span className="phonetic-text">({dictResult.phonetic})</span>}
+            </h3>
+            {dictResult.partOfSpeech && (
+              <p><strong>Part of speech:</strong> {dictResult.partOfSpeech}</p>
             )}
-            {dictResult.audioUrl && (
+            <p><strong>Definition:</strong> {dictResult.definition}</p>
+            {dictResult.example && (
+              <p><strong>Example:</strong> &ldquo;{dictResult.example}&rdquo;</p>
+            )}
+            {dictResult.audioUrl ? (
               <audio controls src={dictResult.audioUrl} className="dict-audio">
                 Your browser does not support audio playback.
               </audio>
+            ) : (
+              <button
+                type="button"
+                className="button button--secondary"
+                onClick={() => handleSpeakWord(dictResult.word)}
+                style={{ marginTop: '8px' }}
+              >
+                Listen to Pronunciation
+              </button>
             )}
           </div>
         )}
@@ -394,36 +372,25 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
 
       {/* PART 1 & PART 3: Learning Resources (PostgreSQL CRUD + JWT-protected AI Simplify) */}
       <section id="resources-section" className="content-section section-card">
-        <div className="section-heading">
-          <div>
-            <h2>
-              Learning Resources
-              {serverStatus && (
-                <span className="status-pill">
-                  Server: {serverStatus}
-                  {dbStatus ? ` · DB: ${dbStatus}` : ''}
-                </span>
-              )}
-            </h2>
-            <p className="section-subtitle">
-              Stored in Neon PostgreSQL. Students &amp; Admins can simplify text with AI; Admins can
-              create, edit, and delete cards.
-            </p>
-          </div>
-        </div>
+        <h2>
+          Learning Resources{' '}
+          {serverStatus && (
+            <span className="status-pill">
+              Server: {serverStatus}
+              {dbStatus ? ` | DB: ${dbStatus}` : ''}
+            </span>
+          )}
+        </h2>
 
         {!user && (
           <div className="alert-info">
-            Viewing as <strong>Guest</strong>. Log in above as <strong>Student</strong> or{' '}
-            <strong>Admin</strong> to use AI Text Simplification. Admin credentials are required
-            to add, edit, or delete resources.
+            Viewing as <strong>Guest</strong>. Log in as a <strong>Student</strong> or <strong>Admin</strong> to use AI Text Simplification. Admin credentials are required to create, edit, or delete resources.
           </div>
         )}
 
         {user && !isAdmin && (
           <div className="alert-info">
-            Logged in as <strong>Student</strong>. You can run AI Text Simplification on any card.
-            Creating, editing, or deleting resources is restricted to <strong>Admin</strong> accounts.
+            Logged in as <strong>Student</strong>. You can run AI Text Simplification on any card. Modifying or deleting database resources is restricted to <strong>Admin</strong> accounts.
           </div>
         )}
 
@@ -435,14 +402,13 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
 
         {loading && (
           <div className="alert-info" role="status">
-            Loading resources from server... If the backend on Render is waking up from sleep, the
-            first request can take 30–50 seconds.
+            Loading resources from server... If the backend on Render is waking up from sleep, the first request can take 30–50 seconds.
           </div>
         )}
 
         {error && (
           <div className="alert-error" role="alert">
-            <p style={{ margin: '0 0 10px 0' }}>{error}</p>
+            <p style={{ margin: '0 0 8px 0' }}>{error}</p>
             <button
               type="button"
               className="button button--secondary"
@@ -484,73 +450,61 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
                       placeholder="Description"
                     />
                     <div className="card-actions">
-                      <button
-                        type="button"
-                        className="button"
-                        onClick={() => handleUpdateItem(item.id)}
-                      >
+                      <button type="button" className="button" onClick={() => handleUpdateItem(item.id)}>
                         Save
                       </button>
-                      <button
-                        type="button"
-                        className="button button--secondary"
-                        onClick={() => setEditingId(null)}
-                      >
+                      <button type="button" className="button button--secondary" onClick={() => setEditingId(null)}>
                         Cancel
                       </button>
                     </div>
                   </div>
                 ) : (
                   <>
-                    <div className="resource-card-top">
-                      <span className="category-pill">{item.category}</span>
+                    <div>
                       <h3>{item.title}</h3>
+                      <p className="resource-category">
+                        <strong>Category:</strong> {item.category}
+                      </p>
                       <p className="resource-desc">{item.description}</p>
                     </div>
 
-                    <div className="card-actions">
-                      <button
-                        type="button"
-                        className="button button--ai"
-                        onClick={() => handleSimplifyWithAI(item)}
-                        disabled={aiLoadingId === item.id}
-                      >
-                        {aiLoadingId === item.id ? 'Simplifying...' : 'Simplify Text (AI)'}
-                      </button>
+                    <div>
+                      <div className="card-actions">
+                        <button
+                          type="button"
+                          className="button"
+                          onClick={() => handleSimplifyWithAI(item)}
+                          disabled={aiLoadingId === item.id}
+                        >
+                          {aiLoadingId === item.id ? 'AI Simplifying...' : 'Simplify Text (AI)'}
+                        </button>
 
-                      {isAdmin && (
-                        <>
-                          <button
-                            type="button"
-                            className="button button--secondary"
-                            onClick={() => startEditing(item)}
-                          >
-                            Edit
-                          </button>
+                        {isAdmin && (
+                          <>
+                            <button type="button" className="button button--secondary" onClick={() => startEditing(item)}>
+                              Edit
+                            </button>
 
-                          <button
-                            type="button"
-                            className="button button--danger"
-                            onClick={() => handleDeleteItem(item.id)}
-                          >
-                            Delete
-                          </button>
-                        </>
+                            <button type="button" className="button button--danger" onClick={() => handleDeleteItem(item.id)}>
+                              Delete
+                            </button>
+                          </>
+                        )}
+                      </div>
+
+                      {aiErrors[item.id] && (
+                        <div className="alert-error" role="alert" style={{ marginTop: '10px' }}>
+                          AI Error: {aiErrors[item.id]}
+                        </div>
+                      )}
+
+                      {aiResults[item.id] && (
+                        <div className="ai-result-box">
+                          <strong>AI Easy-Read Version:</strong>
+                          <p>{aiResults[item.id]}</p>
+                        </div>
                       )}
                     </div>
-
-                    {aiErrors[item.id] && (
-                      <div className="alert-error" role="alert" style={{ marginTop: '12px' }}>
-                        AI Error: {aiErrors[item.id]}
-                      </div>
-                    )}
-
-                    {aiResults[item.id] && (
-                      <div className="ai-result-box">
-                        <strong>AI Easy-Read Version</strong>
-                        <p>{aiResults[item.id]}</p>
-                      </div>
-                    )}
                   </>
                 )}
               </article>
@@ -559,13 +513,7 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
         )}
 
         <div className="add-resource-box">
-          <h3>
-            Add New Resource{' '}
-            <span className={`role-badge ${isAdmin ? 'role-badge--admin' : 'role-badge--student'}`}>
-              {isAdmin ? 'ADMIN ENABLED' : 'ADMIN ONLY'}
-            </span>
-          </h3>
-
+          <h3>Add New Resource {isAdmin ? '(Admin)' : '(Admin Only)'}</h3>
           {formError && (
             <div className="alert-error" role="alert">
               {formError}
@@ -594,7 +542,7 @@ function MainContent({ token, user, onAuthSuccess, onLogout }) {
             </div>
             <textarea
               rows={3}
-              placeholder="Short description of this learning resource"
+              placeholder="Description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
             />
