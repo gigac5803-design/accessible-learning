@@ -5,15 +5,20 @@ export const API_URL = `${API_BASE_URL}/api`;
 const TOKEN_KEY = 'auth_token';
 const USER_KEY = 'auth_user';
 const ROLE_KEY = 'auth_role';
+const LARGE_TEXT_KEY = 'large_text_mode';
+
+function normalizeRole(role) {
+  return typeof role === 'string' && role.trim() ? role.trim() : 'student';
+}
 
 export function getStoredAuth() {
   try {
     const token = localStorage.getItem(TOKEN_KEY) || '';
     const rawUser = localStorage.getItem(USER_KEY);
-    const role = localStorage.getItem(ROLE_KEY) || '';
+    const storedRole = localStorage.getItem(ROLE_KEY) || '';
     const user = rawUser ? JSON.parse(rawUser) : null;
 
-    if (!token || !user) {
+    if (!token || !user || typeof user !== 'object') {
       return { token: '', user: null };
     }
 
@@ -21,7 +26,7 @@ export function getStoredAuth() {
       token,
       user: {
         ...user,
-        role: user.role || role || 'student'
+        role: normalizeRole(user.role || storedRole)
       }
     };
   } catch {
@@ -30,15 +35,39 @@ export function getStoredAuth() {
 }
 
 export function saveStoredAuth(token, user) {
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
-  localStorage.setItem(ROLE_KEY, user?.role || 'student');
+  try {
+    localStorage.setItem(TOKEN_KEY, token);
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    localStorage.setItem(ROLE_KEY, normalizeRole(user?.role));
+  } catch {
+    // Ignore storage errors (e.g., private browsing / disabled storage)
+  }
 }
 
 export function clearStoredAuth() {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
-  localStorage.removeItem(ROLE_KEY);
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+    localStorage.removeItem(ROLE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getStoredLargeText() {
+  try {
+    return localStorage.getItem(LARGE_TEXT_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function saveStoredLargeText(enabled) {
+  try {
+    localStorage.setItem(LARGE_TEXT_KEY, String(Boolean(enabled)));
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function buildAuthHeaders(token, extraHeaders = {}) {

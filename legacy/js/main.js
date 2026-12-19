@@ -1,3 +1,8 @@
+/*
+ * Early static prototype script (pre-migration to React + Express + PostgreSQL).
+ * Kept for archival reference only; active application code lives in ../src and ../server.
+ */
+
 const $ = id => document.getElementById(id);
 
 function save(key, data) {
@@ -284,7 +289,7 @@ $("register-form")?.addEventListener("submit", async e => {
         }
 
         sessionStorage.setItem("loggedInEmail", email);
-        window.location.href = "index.html";
+        window.location.href = "accessible-learning.html";
     } catch {
         $("register-status").textContent =
             "Registration failed. Try using the site with Live Server.";
@@ -323,7 +328,7 @@ $("login-form")?.addEventListener("submit", async e => {
         }
 
         sessionStorage.setItem("loggedInEmail", email);
-        window.location.href = "index.html";
+        window.location.href = "accessible-learning.html";
     } catch {
         $("login-status").textContent =
             "Login failed. Please try again.";
@@ -361,8 +366,6 @@ document.addEventListener("click", e => {
 
 /* PROFILE INFORMATION */
 
-/* PROFILE INFORMATION */
-
 function updateProfileMenu() {
     const profileInfo = $("profile-info");
     const profileMenu = $("profile-menu");
@@ -393,16 +396,6 @@ function updateProfileMenu() {
             link.remove();
         }
     });
-
-    let profileLink = profileMenu.querySelector(".profile-page-link");
-
-    if (!profileLink) {
-        profileLink = document.createElement("a");
-        profileLink.className = "profile-page-link";
-        profileLink.href = "profile.html";
-        profileLink.textContent = "My profile";
-        profileMenu.append(profileLink);
-    }
 }
 
 updateProfileMenu();

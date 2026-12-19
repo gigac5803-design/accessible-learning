@@ -1,6 +1,23 @@
 import { useState } from 'react';
 import { API_URL, fetchWithTimeout } from '../api';
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const STRONG_PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+const MAX_USERNAME_LENGTH = 50;
+const MAX_EMAIL_LENGTH = 254;
+const MAX_REGISTER_PASSWORD_BYTES = 72;
+const MAX_LOGIN_PASSWORD_LENGTH = 128;
+
+const showDemoAccounts = import.meta.env.VITE_SHOW_DEMO_ACCOUNTS !== 'false';
+
+function getUtf8ByteLength(value) {
+  return new TextEncoder().encode(value).length;
+}
+
+function getSafeRole(role) {
+  return typeof role === 'string' && role.trim() ? role.trim() : 'student';
+}
+
 function AuthPanel({ user, onAuthSuccess, onLogout }) {
   const [mode, setMode] = useState('login'); // 'login' | 'register'
   const [username, setUsername] = useState('');
@@ -10,6 +27,17 @@ function AuthPanel({ user, onAuthSuccess, onLogout }) {
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState(null);
   const [authMessage, setAuthMessage] = useState(null);
+  const [prevUserId, setPrevUserId] = useState(user?.id ?? null);
+
+  // Reset feedback and password visibility cleanly when a session ends or switches user
+  const currentUserId = user?.id ?? null;
+  if (currentUserId !== prevUserId) {
+    setPrevUserId(currentUserId);
+    if (currentUserId === null) {
+      setAuthMessage(null);
+      setShowPassword(false);
+    }
+  }
 
   const resetFeedback = () => {
     setAuthError(null);
@@ -18,6 +46,7 @@ function AuthPanel({ user, onAuthSuccess, onLogout }) {
 
   const switchMode = (nextMode) => {
     setMode(nextMode);
+    setShowPassword(false);
     resetFeedback();
   };
 
@@ -25,6 +54,7 @@ function AuthPanel({ user, onAuthSuccess, onLogout }) {
     setMode('login');
     setEmail(demoEmail);
     setPassword(demoPassword);
+    setShowPassword(false);
     resetFeedback();
   };
 
@@ -32,30 +62,53 @@ function AuthPanel({ user, onAuthSuccess, onLogout }) {
     e.preventDefault();
     resetFeedback();
 
-    const trimmedEmail = email.trim();
+    const trimmedEmail = email.trim().toLowerCase();
     const trimmedUsername = username.trim();
 
-    if (mode === 'register' && trimmedUsername.length < 2) {
-      setAuthError('Username must be at least 2 characters long.');
-      return;
+    if (mode === 'register') {
+      if (trimmedUsername.length < 2 || trimmedUsername.length > MAX_USERNAME_LENGTH) {
+        setAuthError(
+          `Username is required and must be between 2 and ${MAX_USERNAME_LENGTH} characters.`
+        );
+        return;
+      }
     }
 
-    if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      setAuthError('Please enter a valid email address.');
+    if (
+      !trimmedEmail ||
+      trimmedEmail.length > MAX_EMAIL_LENGTH ||
+      !EMAIL_REGEX.test(trimmedEmail)
+    ) {
+      setAuthError(
+        `Please enter a valid email address (max ${MAX_EMAIL_LENGTH} characters).`
+      );
       return;
     }
 
     if (mode === 'register') {
-      const strongPassword = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
-      if (!strongPassword.test(password)) {
+      if (!STRONG_PASSWORD_REGEX.test(password)) {
         setAuthError(
           'Password must be at least 8 characters and include uppercase, lowercase, and a number.'
         );
         return;
       }
-    } else if (!password) {
-      setAuthError('Password is required.');
-      return;
+      if (getUtf8ByteLength(password) > MAX_REGISTER_PASSWORD_BYTES) {
+        setAuthError(
+          `Password must be at most ${MAX_REGISTER_PASSWORD_BYTES} UTF-8 bytes.`
+        );
+        return;
+      }
+    } else {
+      if (!password) {
+        setAuthError('Password is required.');
+        return;
+      }
+      if (password.length > MAX_LOGIN_PASSWORD_LENGTH) {
+        setAuthError(
+          `Password must be at most ${MAX_LOGIN_PASSWORD_LENGTH} characters.`
+        );
+        return;
+      }
     }
 
     try {
@@ -66,11 +119,15 @@ function AuthPanel({ user, onAuthSuccess, onLogout }) {
           ? { username: trimmedUsername, email: trimmedEmail, password }
           : { email: trimmedEmail, password };
 
-      const response = await fetchWithTimeout(`${API_URL}${endpoint}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      }, 45000);
+      const response = await fetchWithTimeout(
+        `${API_URL}${endpoint}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        },
+        45000
+      );
 
       const data = await response.json().catch(() => ({}));
 
@@ -84,6 +141,7 @@ function AuthPanel({ user, onAuthSuccess, onLogout }) {
       setUsername('');
       setEmail('');
       setPassword('');
+      setShowPassword(false);
       setAuthMessage(
         mode === 'register'
           ? `Account created! Signed in as ${data.user.username}.`
@@ -97,20 +155,21 @@ function AuthPanel({ user, onAuthSuccess, onLogout }) {
   };
 
   if (user) {
-    const isAdmin = user.role === 'admin';
+    const safeRole = getSafeRole(user.role);
+    const isAdmin = safeRole === 'admin';
     return (
       <section id="auth-section" className="content-section auth-panel">
         <div className="auth-card auth-card--logged-in">
           <div>
-            <h2 style={{ marginBottom: '6px' }}>Account Session</h2>
-            <p style={{ margin: '0 0 8px 0' }}>
+            <h2>Account Session</h2>
+            <p className="session-summary">
               Signed in as <strong>{user.username}</strong> ({user.email}){' '}
               <span
                 className={`role-badge ${
                   isAdmin ? 'role-badge--admin' : 'role-badge--student'
                 }`}
               >
-                {user.role.toUpperCase()}
+                {safeRole.toUpperCase()}
               </span>
             </p>
             <p className="auth-hint">
@@ -118,7 +177,11 @@ function AuthPanel({ user, onAuthSuccess, onLogout }) {
                 ? 'Admin permissions active: you can create, edit, and delete learning resources and use AI text simplification.'
                 : 'Student permissions active: you can browse resources, use the Dictionary helper, and run AI text simplification. Creating or deleting resources requires an Admin account.'}
             </p>
-            {authMessage && <p className="alert-success">{authMessage}</p>}
+            {authMessage && (
+              <p className="alert-success" role="status">
+                {authMessage}
+              </p>
+            )}
           </div>
 
           <button
@@ -126,6 +189,7 @@ function AuthPanel({ user, onAuthSuccess, onLogout }) {
             className="button button--secondary"
             onClick={() => {
               resetFeedback();
+              setShowPassword(false);
               onLogout();
             }}
           >
@@ -141,16 +205,18 @@ function AuthPanel({ user, onAuthSuccess, onLogout }) {
       <div className="auth-card">
         <div className="auth-header-row">
           <div>
-            <h2 style={{ marginBottom: '6px' }}>Account Access (JWT Auth)</h2>
-            <p className="auth-hint" style={{ margin: 0 }}>
+            <h2>Account Access (JWT Auth)</h2>
+            <p className="auth-hint">
               Log in or register to unlock AI Text Simplification and role-based resource management.
             </p>
           </div>
           <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
             <button
               type="button"
+              id="auth-tab-login"
               role="tab"
               aria-selected={mode === 'login'}
+              aria-controls="auth-tabpanel"
               className={`auth-tab ${mode === 'login' ? 'auth-tab--active' : ''}`}
               onClick={() => switchMode('login')}
             >
@@ -158,8 +224,10 @@ function AuthPanel({ user, onAuthSuccess, onLogout }) {
             </button>
             <button
               type="button"
+              id="auth-tab-register"
               role="tab"
               aria-selected={mode === 'register'}
+              aria-controls="auth-tabpanel"
               className={`auth-tab ${mode === 'register' ? 'auth-tab--active' : ''}`}
               onClick={() => switchMode('register')}
             >
@@ -168,106 +236,135 @@ function AuthPanel({ user, onAuthSuccess, onLogout }) {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="auth-form">
-          {authError && (
-            <div className="alert-error" role="alert">
-              {authError}
-            </div>
-          )}
+        <div
+          id="auth-tabpanel"
+          role="tabpanel"
+          aria-labelledby={mode === 'login' ? 'auth-tab-login' : 'auth-tab-register'}
+        >
+          <form onSubmit={handleSubmit} className="auth-form" noValidate>
+            {authError && (
+              <div className="alert-error" role="alert">
+                {authError}
+              </div>
+            )}
 
-          {mode === 'register' && (
+            {mode === 'register' && (
+              <div className="form-group">
+                <label htmlFor="auth-username">Username</label>
+                <input
+                  id="auth-username"
+                  type="text"
+                  placeholder="e.g. alex_learner"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoComplete="username"
+                />
+              </div>
+            )}
+
             <div className="form-group">
-              <label htmlFor="auth-username">Username</label>
+              <label htmlFor="auth-email">Email</label>
               <input
-                id="auth-username"
-                type="text"
-                placeholder="e.g. alex_learner"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoComplete="username"
+                id="auth-email"
+                type="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
               />
             </div>
-          )}
 
-          <div className="form-group">
-            <label htmlFor="auth-email">Email</label>
-            <input
-              id="auth-email"
-              type="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-            />
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="auth-password">
-              {mode === 'register'
-                ? 'Password (8+ chars, A-Z, a-z, 0-9)'
-                : 'Password'}
-            </label>
-            <div className="password-input-wrap">
-              <input
-                id="auth-password"
-                type={showPassword ? 'text' : 'password'}
-                placeholder="Enter password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-              />
-              <button
-                type="button"
-                className="password-toggle-btn"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                title={showPassword ? 'Hide password' : 'Show password'}
-              >
-                {showPassword ? (
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                ) : (
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-                    <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
-                    <line x1="1" y1="1" x2="23" y2="23" />
-                  </svg>
-                )}
-              </button>
+            <div className="form-group">
+              <label htmlFor="auth-password">
+                {mode === 'register'
+                  ? 'Password (8+ chars, A-Z, a-z, 0-9)'
+                  : 'Password'}
+              </label>
+              <div className="password-input-wrap">
+                <input
+                  id="auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Enter password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                />
+                <button
+                  type="button"
+                  className="password-toggle-btn"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? (
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  ) : (
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                      <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                  )}
+                </button>
+              </div>
             </div>
-          </div>
 
-          <button type="submit" className="button" disabled={authLoading}>
-            {authLoading
-              ? mode === 'register'
-                ? 'Creating account...'
-                : 'Signing in...'
-              : mode === 'register'
-                ? 'Register as Student'
-                : 'Login'}
-          </button>
-        </form>
-
-        <div className="demo-accounts">
-          <span>Demo accounts:</span>
-          <button
-            type="button"
-            className="demo-chip"
-            onClick={() => fillDemoAccount('admin@test.com', 'Admin123!')}
-          >
-            Fill Admin (admin@test.com)
-          </button>
-          <button
-            type="button"
-            className="demo-chip"
-            onClick={() => fillDemoAccount('student@test.com', 'Student123!')}
-          >
-            Fill Student (student@test.com)
-          </button>
+            <button type="submit" className="button" disabled={authLoading}>
+              {authLoading
+                ? mode === 'register'
+                  ? 'Creating account...'
+                  : 'Signing in...'
+                : mode === 'register'
+                  ? 'Register as Student'
+                  : 'Login'}
+            </button>
+          </form>
         </div>
+
+        {showDemoAccounts && (
+          <div className="demo-accounts">
+            <span>Demo accounts:</span>
+            <button
+              type="button"
+              className="demo-chip"
+              onClick={() => fillDemoAccount('admin@test.com', 'Admin123!')}
+            >
+              Fill Admin (admin@test.com)
+            </button>
+            <button
+              type="button"
+              className="demo-chip"
+              onClick={() => fillDemoAccount('student@test.com', 'Student123!')}
+            >
+              Fill Student (student@test.com)
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

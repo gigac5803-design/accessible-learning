@@ -1,13 +1,31 @@
-function Navigation() {
+const NAV_ITEMS = [
+  { id: 'home', label: 'Home' },
+  { id: 'dyslexia', label: 'Dyslexia' },
+  { id: 'dictionary', label: 'Dictionary' },
+  { id: 'resources', label: 'Resources' },
+  { id: 'ai', label: 'AI Assistant' },
+  { id: 'account', label: 'Account' }
+];
+
+function Navigation({ activePage, onNavigate }) {
   return (
     <nav aria-label="Main navigation">
-      <a href="#top">Home</a>
-      <a href="#about-section">Dyslexia</a>
-      <a href="#top" aria-current="page">Learning</a>
-      <a href="#dictionary-section">Dictionary</a>
-      <a href="#resources-section">Resources</a>
-      <a href="#resources-section">AI Assistant</a>
-      <a href="#auth-section">Account</a>
+      {NAV_ITEMS.map((item) => {
+        const isCurrent = activePage === item.id;
+        return (
+          <a
+            key={item.id}
+            href={`#${item.id}`}
+            aria-current={isCurrent ? 'page' : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate(item.id);
+            }}
+          >
+            {item.label}
+          </a>
+        );
+      })}
     </nav>
   );
 }

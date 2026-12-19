@@ -1,15 +1,26 @@
 import Navigation from './Navigation';
 
-function Header({ user, onLogout }) {
-  const isAdmin = user?.role === 'admin';
+function Header({ user, activePage, onNavigate, onLogout }) {
+  const roleLabel =
+    typeof user?.role === 'string' && user.role.trim() ? user.role.trim() : 'student';
+  const isAdmin = roleLabel === 'admin';
 
   return (
     <header id="top">
       <div className="logo">
-        <h2>Accessible Learning</h2>
+        <a
+          href="#home"
+          className="logo-link"
+          onClick={(e) => {
+            e.preventDefault();
+            onNavigate('home');
+          }}
+        >
+          Accessible Learning
+        </a>
       </div>
 
-      <Navigation />
+      <Navigation activePage={activePage} onNavigate={onNavigate} />
 
       <div className="header-auth">
         {user ? (
@@ -21,7 +32,7 @@ function Header({ user, onLogout }) {
                   isAdmin ? 'role-badge--admin' : 'role-badge--student'
                 }`}
               >
-                {user.role.toUpperCase()}
+                {roleLabel.toUpperCase()}
               </span>
             </span>
             <button
@@ -33,7 +44,14 @@ function Header({ user, onLogout }) {
             </button>
           </>
         ) : (
-          <a href="#auth-section" className="header-login-link">
+          <a
+            href="#account"
+            className="header-login-link"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('account');
+            }}
+          >
             Sign In
           </a>
         )}

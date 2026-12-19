@@ -24,6 +24,29 @@ a:hover {
   color: #1d4ed8;
 }
 
+/* Clear keyboard focus ring for all interactive controls */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* Screen-reader-only utility */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Clean White Header */
 header#top {
   background-color: #ffffff;
@@ -40,11 +63,19 @@ header#top {
   z-index: 50;
 }
 
-header#top .logo h2 {
+header#top .logo-link {
   font-size: 20px;
   font-weight: 700;
   color: #0f172a;
   letter-spacing: -0.01em;
+  text-decoration: none;
+  border-radius: 6px;
+  padding: 2px 4px;
+}
+
+header#top .logo-link:hover {
+  color: #1d4ed8;
+  text-decoration: none;
 }
 
 header#top nav {
@@ -74,11 +105,27 @@ header#top nav a[aria-current="page"] {
   font-weight: 600;
 }
 
+.hero-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.section-standalone-title {
+  color: #0f172a;
+  font-size: 21px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
 .header-auth {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .header-user-label {
@@ -280,16 +327,29 @@ button:disabled {
   border-color: #be123c;
 }
 
-/* Forms & Inputs */
+/* Forms, Labels & Inputs */
 .form-group {
   margin-bottom: 14px;
 }
 
-.form-group label {
+.form-group-compact,
+.toolbar-field,
+.inline-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+}
+
+.form-group label,
+.field-label {
   display: block;
   font-weight: 600;
   font-size: 13px;
   color: #334155;
+}
+
+.form-group label {
   margin-bottom: 6px;
 }
 
@@ -307,6 +367,14 @@ textarea {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+input:disabled,
+select:disabled,
+textarea:disabled {
+  background-color: #f1f5f9;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
 textarea {
   resize: vertical;
 }
@@ -314,7 +382,6 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  outline: none;
   border-color: #2563eb;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
@@ -356,6 +423,10 @@ textarea:focus {
   flex-direction: column;
   align-items: flex-start;
   gap: 14px;
+}
+
+.session-summary {
+  margin: 0 0 8px 0;
 }
 
 .auth-header-row {
@@ -472,19 +543,28 @@ textarea:focus {
   margin-left: 8px;
 }
 
+.status-pill--warn {
+  background-color: #fffbeb;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
 /* Dictionary */
 .inline-search-form {
+  margin-bottom: 14px;
+}
+
+.inline-search-row {
   display: flex;
   gap: 8px;
-  margin-bottom: 14px;
   align-items: stretch;
 }
 
-.inline-search-form input {
+.inline-search-row input {
   flex: 1;
 }
 
-.inline-search-form button {
+.inline-search-row button {
   flex-shrink: 0;
 }
 
@@ -578,6 +658,7 @@ textarea:focus {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 6px;
+  align-items: center;
 }
 
 .card-actions .button {
@@ -585,10 +666,21 @@ textarea:focus {
   font-size: 13px;
 }
 
+.confirm-delete-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 4px;
+  background-color: #fff1f2;
+  border: 1px solid #fecdd3;
+  border-radius: 8px;
+}
+
 .edit-resource-form {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .ai-result-box {
@@ -622,23 +714,36 @@ textarea:focus {
   border-radius: 10px;
 }
 
+.add-resource-box--locked {
+  background-color: #f1f5f9;
+  border-style: dashed;
+  border-color: #cbd5e1;
+}
+
 .add-resource-box h3 {
   color: #0f172a;
   font-size: 17px;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .add-resource-form {
+  max-width: 680px;
+}
+
+.resource-fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-width: 680px;
+  gap: 12px;
+  min-width: 0;
 }
 
 .form-row-two {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
 /* Alerts */
@@ -692,13 +797,28 @@ footer a {
   font-weight: 600;
 }
 
-/* Large Text Accessibility Mode */
+/* Large Text Accessibility Mode (scales entire UI including header & footer) */
+.large-text-mode {
+  font-size: 18px;
+}
+
+.large-text-mode header#top .logo-link {
+  font-size: 23px;
+}
+
+.large-text-mode header#top nav a,
+.large-text-mode .header-user-label,
+.large-text-mode .header-logout-btn,
+.large-text-mode .header-login-link {
+  font-size: 17px;
+}
+
 .large-text-mode h1 {
   font-size: 42px;
 }
 
 .large-text-mode h2 {
-  font-size: 27px;
+  font-size: 26px;
 }
 
 .large-text-mode h3 {
@@ -707,9 +827,42 @@ footer a {
 
 .large-text-mode p,
 .large-text-mode input,
-.large-text-mode textarea {
+.large-text-mode select,
+.large-text-mode textarea,
+.large-text-mode label,
+.large-text-mode .field-label,
+.large-text-mode .alert-info,
+.large-text-mode .alert-error,
+.large-text-mode .alert-success,
+.large-text-mode .muted-note,
+.large-text-mode .section-subtitle,
+.large-text-mode .auth-hint,
+.large-text-mode .resource-desc,
+.large-text-mode .ai-result-box p {
   font-size: 18px;
   line-height: 1.75;
+}
+
+.large-text-mode .button,
+.large-text-mode button,
+.large-text-mode .card-actions .button,
+.large-text-mode .auth-tab,
+.large-text-mode .demo-chip {
+  font-size: 16px;
+}
+
+.large-text-mode .resource-category,
+.large-text-mode .status-pill,
+.large-text-mode .ai-result-box strong {
+  font-size: 14px;
+}
+
+.large-text-mode .role-badge {
+  font-size: 13px;
+}
+
+.large-text-mode footer {
+  font-size: 17px;
 }
 
 /* Responsive */
@@ -736,6 +889,14 @@ footer a {
   .page-hero h1 {
     font-size: 28px;
   }
+
+  .large-text-mode h1 {
+    font-size: 34px;
+  }
+
+  .large-text-mode .resources-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 550px) {
@@ -743,7 +904,12 @@ footer a {
     padding: 18px 14px;
   }
 
-  .inline-search-form {
+  .inline-search-row {
     flex-direction: column;
+  }
+
+  .section-card,
+  .auth-card {
+    padding: 18px;
   }
 }
